@@ -112,42 +112,41 @@ export const scorePriorityAndSpam = async (req, res, next) => {
 
 export const suggestEmailReply = async (req, res, next) => {
   try {
-    const { emailId, subject, bodyText, bodyHtml, snippet, from, customInstructions } =
-      req.validated.body;
+    const { emailId, customInstructions = '' } = req.validated.body;
 
-    let contextData = {
-      subject: subject || '',
-      bodyText: bodyText || '',
-      bodyHtml: bodyHtml || '',
-      snippet: snippet || '',
-      from: from || {},
-      category: 'Other',
-      priority: 'Medium',
-    };
+    const emailDoc = await Email.findOne({
+      _id: emailId,
+      userId: req.user._id,
+    }).lean();
 
-    if (emailId) {
-      const emailDoc = await Email.find({ userId: req.user._id, threadId: emailDoc.threadId }).sort({ receivedAt: 1 }).limit(8).lean();
-      if (!emailDoc) {
-        return res.status(404).json({
-          success: false,
-          error: 'Email not found for this user.',
-        });
-      }
+    if (!emailDoc) {
+      return res.status(404).json({
+        success: false,
+        error: 'Email not found.',
+      });
+    }
 
-      contextData = {
-        subject: subject || emailDoc.subject,
-        bodyText: bodyText || emailDoc.bodyText,
-        bodyHtml: bodyHtml || emailDoc.bodyHtml,
-        snippet: snippet || emailDoc.snippet,
-        from: from || emailDoc.from,
-        category: emailDoc.category,
-        priority: emailDoc.priority,
-      };
+    let threadMessages = [];
+    if (emailDoc.threadId) {
+      threadMessages = await Email.find({
+        userId: req.user._id,
+        threadId: emailDoc.threadId,
+      })
+        .sort({ receivedAt: 1 })
+        .limit(8)
+        .lean();
     }
 
     const suggestions = generateReplySuggestions({
-      ...contextData,
-      customInstructions: customInstructions || '',
+      subject: emailDoc.subject || '',
+      bodyText: emailDoc.bodyText || '',
+      bodyHtml: emailDoc.bodyHtml || '',
+      snippet: emailDoc.snippet || '',
+      from: emailDoc.from || {},
+      category: emailDoc.category || 'Other',
+      priority: emailDoc.priority || 'Medium',
+      customInstructions,
+      threadMessages,
     });
 
     return res.status(200).json({
